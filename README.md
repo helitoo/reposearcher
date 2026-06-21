@@ -6,7 +6,10 @@
 >
 > - Use [canirun.ai](https://www.canirun.ai/) to see which models might work well with your device.
 > - Suggested model type priority in descending order is: _Code (Agent) Model / Reasoning Model --> Chat Model_.
-> - You can view and edit all configurations within the `core/setup.json` and `core/sp.md` (system prompt) files instead of the following command lines.
+> - For optimal performance and quality, the project is configured with 3 models: `analyzer`, `questioner`, and `evaluator`.
+>   - **Analyzer** & **Evaluator**: Recommend using a Code (Agent) Model / Reasoning Model (like `deepseek-r1`, `o1`, or `claude-3-5-sonnet`) to analyze codebases deeply and evaluate responses accurately.
+>   - **Questioner**: Recommend using a fast Chat Model (like `gpt-4o-mini`, `gemini-1.5-flash`, or `deepseek-chat`) for quick and cost-effective question generation.
+> - You can view and edit all configurations within the `core/setup.json` (interview configuration), `core/model.json` (model configurations), and `core/sp.md` (system prompt) files instead of using command lines.
 
 ## Features
 
@@ -39,14 +42,11 @@ npm link
 ## Quick Start
 
 ```bash
-# 1. Configure your AI provider
+# 1. Clone reposearcher from Github
 git clone https://github.com/helitoo/reposearcher.git
 git cd reposearcher
 
-# 2. Test the connection
-reposearcher test
-
-# 3. Start an interview on any codebase!
+# 2. Start an interview on any codebase!
 reposearcher start /path/to/your/project
 
 # Or from a GitHub repo
@@ -62,21 +62,9 @@ reposearcher start ./my-project.zip
 
 ### `reposearcher setup [options]`
 
-Configure the app. All options are optional.
+Configure the interview settings. All options are optional.
 
 ```bash
-# Provider settings
-reposearcher setup --provider openai --model gpt-4o --apiKey sk-...
-reposearcher setup --provider claude --model claude-3-5-sonnet-20241022 --apiKey sk-ant-...
-reposearcher setup --provider gemini --model gemini-1.5-pro --apiKey AIza...
-reposearcher setup --provider ollama --model deepseek-r1 --baseUrl http://localhost:11434
-reposearcher setup --provider lmstudio --model local-model --baseUrl http://localhost:1234/v1
-reposearcher setup --provider deepseek --model deepseek-chat --apiKey sk-...
-reposearcher setup --provider openrouter --model openai/gpt-4o-mini --apiKey sk-or-...
-
-# Model parameters
-reposearcher setup --temperature 0.7 --maxTokens 2048 --timeout 60
-
 # Interview settings
 reposearcher setup --lang Vietnamese      # Interview in Vietnamese
 reposearcher setup --level senior         # Adjust for senior candidates
@@ -87,6 +75,24 @@ reposearcher setup --no-feedback          # Disable feedback mode
 
 # Show current config
 reposearcher setup --show
+```
+
+### `reposearcher setModel [options]`
+
+Configure the models. You must specify at least one model target using: `--analyzer`, `--questioner`, `--evaluator`, or `--a` (all models).
+
+```bash
+# Configure all models at once (e.g. using local Ollama model)
+reposearcher setModel --a --provider ollama --model deepseek-r1 --baseUrl http://localhost:11434
+
+# Configure individual models
+reposearcher setModel --analyzer --provider openai --model gpt-4o --apiKey sk-...
+reposearcher setModel --questioner --provider gemini --model gemini-1.5-flash --apiKey AIza...
+reposearcher setModel --evaluator --provider deepseek --model deepseek-reasoner --apiKey sk-...
+
+# Adjust specific parameters for a model
+reposearcher setModel --analyzer --temperature 0.2 --maxTokens 4096
+reposearcher setModel --questioner --temperature 0.7 --timeout 45
 ```
 
 ### `reposearcher test`
@@ -200,7 +206,9 @@ reposearcher/
 │   ├── sp.js
 │   └── start.js
 ├── core/
-│   ├── config.js         # setup.json + sp.md management
+│   ├── config.js         # setup.json + model.json + sp.md management
+│   ├── model.json        # model configurations (analyzer, questioner, evaluator)
+│   ├── setup.json        # interview settings
 │   ├── model/
 │   │   └── connector.js  # LangChain model factory
 │   ├── analyze/

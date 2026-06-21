@@ -4,7 +4,7 @@ import { collectSource } from '../core/analyze/collector.js';
 import { generateMetadataAndSummaries } from '../core/analyze/scanner.js';
 import { createModel } from '../core/model/connector.js';
 import { TUI } from '../core/interview/tui.js';
-import { getSetup } from '../core/config.js';
+import { getSetup, getModels } from '../core/config.js';
 
 export function startCommand(program) {
   program
@@ -20,6 +20,7 @@ export function startCommand(program) {
     .action(async (sourcePath, options) => {
       console.log('');
       const setup = getSetup();
+      const modelsConfig = getModels();
 
       // Build overrides from command options
       const overrides = {};
@@ -31,19 +32,28 @@ export function startCommand(program) {
       if (options.feedback === true) overrides.feedback = true;
       if (options.feedback === false) overrides.feedback = false;
 
-      // Step 1: Connect to model
-      const modelSpinner = ora('Connecting to AI model...').start();
-      let model;
+      // Step 1: Connect to models
+      const modelSpinner = ora('Connecting to AI models...').start();
+      let analyzerModel, questionerModel, evaluatorModel;
       try {
-        model = await createModel();
-        // Quick ping
-        await model.invoke([{ role: 'user', content: 'Hi' }]);
-        modelSpinner.succeed(chalk.green(`Connected to ${setup.provider} / ${setup.model}`));
+        analyzerModel = await createModel(modelsConfig.analyzer);
+        await analyzerModel.invoke([{ role: 'user', content: 'Hi' }]);
+
+        questionerModel = await createModel(modelsConfig.questioner);
+        await questionerModel.invoke([{ role: 'user', content: 'Hi' }]);
+
+        evaluatorModel = await createModel(modelsConfig.evaluator);
+        await evaluatorModel.invoke([{ role: 'user', content: 'Hi' }]);
+
+        modelSpinner.succeed(chalk.green(`Connected to AI models:\n` +
+          `  - Analyzer: ${modelsConfig.analyzer.provider} / ${modelsConfig.analyzer.model}\n` +
+          `  - Questioner: ${modelsConfig.questioner.provider} / ${modelsConfig.questioner.model}\n` +
+          `  - Evaluator: ${modelsConfig.evaluator.provider} / ${modelsConfig.evaluator.model}`
+        ));
       } catch (err) {
-        modelSpinner.fail(chalk.red('Failed to connect to AI model'));
+        modelSpinner.fail(chalk.red('Failed to connect to AI models'));
         console.log(chalk.red(`  ${err.message}`));
-        console.log(chalk.yellow('\nRun "reposearcher setup" to configure your model.'));
-        console.log(chalk.yellow('Run "reposearcher test" to verify connection.'));
+        console.log(chalk.yellow('\nRun "reposearcher setModel" to configure your models.'));
         process.exit(1);
       }
 
@@ -67,7 +77,7 @@ export function startCommand(program) {
       let metadata, keyFiles;
       try {
         analyzeSpinner.text = 'Scanning files and detecting technologies...';
-        const result = await generateMetadataAndSummaries(sourceDir, model);
+        const result = await generateMetadataAndSummaries(sourceDir, analyzerModel);
         metadata = result.metadata;
         keyFiles = result.keyFiles;
         analyzeSpinner.succeed(chalk.green('Analysis complete'));
@@ -97,7 +107,7 @@ export function startCommand(program) {
 
       await new Promise(r => setTimeout(r, 1000));
 
-      const tui = new TUI(metadata, keyFiles, model, overrides);
+      const tui = new TUI(metadata, keyFiles, { analyzer: analyzerModel, questioner: questionerModel, evaluator: evaluatorModel }, overrides);
       await tui.run();
     });
 }

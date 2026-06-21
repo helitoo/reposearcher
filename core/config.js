@@ -6,8 +6,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = join(__dirname, '../core');
 const SETUP_FILE = join(CONFIG_DIR, 'setup.json');
 const SP_FILE = join(CONFIG_DIR, 'sp.md');
+const MODEL_FILE = join(CONFIG_DIR, 'model.json');
 
-const DEFAULT_SETUP = {
+const DEFAULT_MODEL_CONFIG = {
   provider: 'openai',
   model: 'gpt-4o-mini',
   baseUrl: '',
@@ -16,6 +17,15 @@ const DEFAULT_SETUP = {
   maxTokens: 2048,
   topP: 1,
   timeout: 30,
+};
+
+const DEFAULT_MODELS = {
+  analyzer: { ...DEFAULT_MODEL_CONFIG },
+  questioner: { ...DEFAULT_MODEL_CONFIG },
+  evaluator: { ...DEFAULT_MODEL_CONFIG },
+};
+
+const DEFAULT_SETUP = {
   itvtime: 'none',
   lang: 'English',
   level: 'junior',
@@ -76,4 +86,35 @@ export function saveSystemPrompt(content) {
 
 export function getSpFilePath() {
   return SP_FILE;
+}
+
+export function getModels() {
+  ensureConfigDir();
+  if (!existsSync(MODEL_FILE)) {
+    writeFileSync(MODEL_FILE, JSON.stringify(DEFAULT_MODELS, null, 2));
+    return {
+      analyzer: { ...DEFAULT_MODEL_CONFIG },
+      questioner: { ...DEFAULT_MODEL_CONFIG },
+      evaluator: { ...DEFAULT_MODEL_CONFIG }
+    };
+  }
+  try {
+    const data = JSON.parse(readFileSync(MODEL_FILE, 'utf-8'));
+    return {
+      analyzer: { ...DEFAULT_MODEL_CONFIG, ...data.analyzer },
+      questioner: { ...DEFAULT_MODEL_CONFIG, ...data.questioner },
+      evaluator: { ...DEFAULT_MODEL_CONFIG, ...data.evaluator },
+    };
+  } catch {
+    return {
+      analyzer: { ...DEFAULT_MODEL_CONFIG },
+      questioner: { ...DEFAULT_MODEL_CONFIG },
+      evaluator: { ...DEFAULT_MODEL_CONFIG }
+    };
+  }
+}
+
+export function saveModels(models) {
+  ensureConfigDir();
+  writeFileSync(MODEL_FILE, JSON.stringify(models, null, 2));
 }

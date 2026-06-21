@@ -21,11 +21,102 @@ export const SCORING_CRITERIA = {
   professionalism: { label: "Professionalism", maxScore: 5 },
 };
 
+class JsonStreamParser {
+  constructor() {
+    this.accumulated = "";
+    this.printedQuestionCharsCount = 0;
+    this.category = null;
+    this.codeReference = null;
+  }
+
+  feed(chunk) {
+    this.accumulated += chunk;
+
+    // Try to extract category
+    if (!this.category) {
+      this.category = this._extractStringField("category");
+    }
+
+    // Try to extract codeReference
+    if (!this.codeReference) {
+      this.codeReference = this._extractStringField("codeReference");
+    }
+
+    // Return newly available characters for 'question'
+    const questionVal = this._extractStringField("question");
+    let newText = "";
+    if (questionVal) {
+      if (questionVal.length > this.printedQuestionCharsCount) {
+        newText = questionVal.slice(this.printedQuestionCharsCount);
+        this.printedQuestionCharsCount = questionVal.length;
+      }
+    }
+    return {
+      category: this.category,
+      codeReference: this.codeReference,
+      newQuestionText: newText,
+    };
+  }
+
+  _extractStringField(fieldName) {
+    // Look for "fieldName" in accumulated
+    const fieldIndex = this.accumulated.indexOf(`"${fieldName}"`);
+    if (fieldIndex === -1) return null;
+
+    // Find colon after field name
+    const colonIndex = this.accumulated.indexOf(":", fieldIndex + fieldName.length + 2);
+    if (colonIndex === -1) return null;
+
+    // Find first quote after colon
+    const startQuoteIndex = this.accumulated.indexOf('"', colonIndex + 1);
+    if (startQuoteIndex === -1) return null;
+
+    // Find closing quote, respecting backslash escaping
+    let endQuoteIndex = -1;
+    for (let i = startQuoteIndex + 1; i < this.accumulated.length; i++) {
+      if (this.accumulated[i] === '"') {
+        // Count backslashes preceding the quote
+        let backslashCount = 0;
+        let j = i - 1;
+        while (j >= startQuoteIndex && this.accumulated[j] === "\\") {
+          backslashCount++;
+          j--;
+        }
+        if (backslashCount % 2 === 0) {
+          endQuoteIndex = i;
+          break;
+        }
+      }
+    }
+
+    if (endQuoteIndex === -1) {
+      // The field value is still streaming. Return whatever we have so far
+      let partial = this.accumulated.slice(startQuoteIndex + 1);
+      if (partial.endsWith("\\")) {
+        partial = partial.slice(0, -1);
+      }
+      return this._unescapeJsonString(partial);
+    }
+
+    const value = this.accumulated.slice(startQuoteIndex + 1, endQuoteIndex);
+    return this._unescapeJsonString(value);
+  }
+
+  _unescapeJsonString(str) {
+    return str
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "\r")
+      .replace(/\\t/g, "\t")
+      .replace(/\\\\/g, "\\");
+  }
+}
+
 export class InterviewEngine {
-  constructor(metadata, keyFiles, model, setupOverride = {}) {
+  constructor(metadata, keyFiles, models, setupOverride = {}) {
     this.metadata = metadata;
     this.keyFiles = keyFiles;
-    this.model = model;
+    this.models = models;
     this.setup = { ...getSetup(), ...setupOverride };
     this.systemPrompt = getSystemPrompt();
 
@@ -105,7 +196,7 @@ IMPORTANT RULES:
 4. Keep questions focused on actual code that exists in the repository.`;
   }
 
-  async generateQuestion(forceCategory = null) {
+  async generateQuestion(forceCategory = null, onChunk = null) {
     const categoryHint =
       forceCategory ||
       (this.setup.focus !== "none"
@@ -134,8 +225,8 @@ ${this.setup.role !== "None" ? `- Relevant to ${this.setup.role} role` : ""}
 Respond with ONLY this JSON (no markdown):
 {
   "category": "one of: Understanding|Architecture|Bug Hunting|Refactoring|Performance|Security|Scenario|System Design",
-  "question": "the interview question text",
   "codeReference": "specific file/function/component being referenced",
+  "question": "the interview question text",
   "expectedKeyPoints": ["key point 1", "key point 2", "key point 3"]
 }`;
 
@@ -148,8 +239,25 @@ Respond with ONLY this JSON (no markdown):
 
     this.conversationHistory.push({ role: "user", content: prompt });
 
-    const response = await this.model.invoke(this.conversationHistory);
-    const text = response.content;
+    let text = "";
+    if (onChunk) {
+      const stream = await this.models.questioner.stream(this.conversationHistory);
+      const parser = new JsonStreamParser();
+      for await (const chunk of stream) {
+        const chunkText = chunk.content || "";
+        text += chunkText;
+        const parsed = parser.feed(chunkText);
+        onChunk({
+          category: parsed.category,
+          codeReference: parsed.codeReference,
+          newQuestionText: parsed.newQuestionText,
+          text: text
+        });
+      }
+    } else {
+      const response = await this.models.questioner.invoke(this.conversationHistory);
+      text = response.content;
+    }
 
     this.conversationHistory.push({ role: "assistant", content: text });
 
@@ -209,7 +317,7 @@ Respond with ONLY this JSON (no markdown):
 }`;
 
     this.conversationHistory.push({ role: "user", content: prompt });
-    const response = await this.model.invoke(this.conversationHistory);
+    const response = await this.models.evaluator.invoke(this.conversationHistory);
     const text = response.content;
     this.conversationHistory.push({ role: "assistant", content: text });
 
@@ -264,7 +372,7 @@ Respond with ONLY this JSON:
 }`;
 
     this.conversationHistory.push({ role: "user", content: prompt });
-    const response = await this.model.invoke(this.conversationHistory);
+    const response = await this.models.evaluator.invoke(this.conversationHistory);
     const text = response.content;
     this.conversationHistory.push({ role: "assistant", content: text });
 

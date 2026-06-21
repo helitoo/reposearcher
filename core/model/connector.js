@@ -1,7 +1,11 @@
-import { getSetup } from '../config.js';
+import { getModels } from '../config.js';
 
 export async function createModel(overrideConfig = {}) {
-  const config = { ...getSetup(), ...overrideConfig };
+  let baseConfig = {};
+  if (!overrideConfig.provider && !overrideConfig.model) {
+    baseConfig = getModels().analyzer;
+  }
+  const config = { ...baseConfig, ...overrideConfig };
   const provider = config.provider?.toLowerCase();
 
   const baseOptions = {
