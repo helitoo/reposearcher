@@ -1,0 +1,16 @@
+{
+  "provider": "ollama",
+  "model": "deepseek-r1",
+  "baseUrl": "http://localhost:11434",
+  "apiKey": "",
+  "temperature": 0.7,
+  "maxTokens": 2048,
+  "topP": 1,
+  "timeout": 30,
+  "itvtime": "none",
+  "lang": "Vietnamese",
+  "level": "junior",
+  "role": "None",
+  "focus": "none",
+  "feedback": true
+}
